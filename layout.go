@@ -12,37 +12,37 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Переключение раскладки клавиатуры на US при открытии лаунчера.
+// Keyboard layout switch to US when the launcher opens.
 //
-// Раскладка живёт не в приложении, а в оконной системе, поэтому лаунчер только
-// просит её переключить. Бэкенды пробуются по порядку, первый подходящий
-// используется:
+// The layout lives in the window system, not in the application, so the launcher
+// only asks for a switch. Backends are tried in order and the first suitable
+// one is used:
 //
-//	1. GOLAUNCHER_LAYOUT_CMD — произвольная shell-команда (переопределяет всё);
-//	2. mango — Wayland-композитор mango, IPC через `mmsg`;
-//	3. sway  — Wayland-композитор sway, IPC через `swaymsg`;
-//	4. X11   — `xkblayout-state` или `xkb-switch` (только вне Wayland-сессии).
+//	1. GOLAUNCHER_LAYOUT_CMD — an arbitrary shell command (overrides everything);
+//	2. mango — the mango Wayland compositor, IPC through `mmsg`;
+//	3. sway  — the sway Wayland compositor, IPC through `swaymsg`;
+//	4. X11   — `xkblayout-state` or `xkb-switch` (outside a Wayland session only).
 //
-// Если ни один бэкенд не найден, лаунчер работает как раньше: молча и без
-// переключения раскладки.
+// If no backend is found, the launcher works as before: silently and without
+// switching the layout.
 // ---------------------------------------------------------------------------
 
-// layoutTimeout ограничивает вызов внешней утилиты: зависший IPC не должен
-// подвешивать запуск лаунчера.
+// layoutTimeout bounds the external utility call: a hung IPC must not hang the
+// launcher startup.
 const layoutTimeout = 2 * time.Second
 
-// keyboardLayout — активный бэкенд переключения раскладки.
+// keyboardLayout is the active layout-switching backend.
 type keyboardLayout struct {
 	name string
-	// current возвращает имя текущей раскладки, например "English (US)".
+	// current returns the name of the current layout, for example "English (US)".
 	current func() (string, bool)
-	// set переключает на раскладку с индексом index (0-based).
+	// set switches to the layout with the given index (0-based).
 	set func(index int) error
-	// setName, если задан, переключает по имени: точнее, чем перебор индексов.
+	// setName, when set, switches by name: more precise than iterating indexes.
 	setName func(name string) error
 }
 
-// detectKeyboardLayout подбирает бэкенд под текущую сессию.
+// detectKeyboardLayout picks a backend for the current session.
 func detectKeyboardLayout() *keyboardLayout {
 	if cmd := strings.TrimSpace(os.Getenv("GOLAUNCHER_LAYOUT_CMD")); cmd != "" {
 		return &keyboardLayout{
@@ -61,7 +61,7 @@ func detectKeyboardLayout() *keyboardLayout {
 	return nil
 }
 
-// mangoMmsg возвращает путь к mmsg, если лаунчер запущен внутри mango.
+// mangoMmsg returns the path to mmsg when the launcher runs inside mango.
 func mangoMmsg() string {
 	if os.Getenv("MANGO_INSTANCE_SIGNATURE") == "" {
 		return ""
@@ -73,8 +73,8 @@ func mangoMmsg() string {
 	return bin
 }
 
-// detectMango: mango 0.19+ умеет `mmsg dispatch switch_keyboard_layout,<N>`,
-// где N — номер раскладки начиная с 1 (порядок задан в xkb_rules_layout).
+// detectMango: mango 0.19+ supports `mmsg dispatch switch_keyboard_layout,<N>`,
+// where N is the layout number starting at 1 (order comes from xkb_rules_layout).
 func detectMango() *keyboardLayout {
 	bin := mangoMmsg()
 	if bin == "" {
@@ -103,8 +103,8 @@ func detectMango() *keyboardLayout {
 	}
 }
 
-// detectSway: sway поддерживает `swaymsg input * xkb_switch_layout <index>`
-// (индекс 0-based).
+// detectSway: sway supports `swaymsg input * xkb_switch_layout <index>`
+// (the index is 0-based).
 func detectSway() *keyboardLayout {
 	if os.Getenv("SWAYSOCK") == "" {
 		return nil
@@ -141,8 +141,8 @@ func detectSway() *keyboardLayout {
 	}
 }
 
-// detectX11 работает только в настоящей X11-сессии: в Wayland-сессии DISPLAY
-// указывает на Xwayland, и смена X-раскладки на ввод не влияет.
+// detectX11 only works in a real X11 session: in a Wayland session DISPLAY
+// points to Xwayland and changing the X layout does not affect input.
 func detectX11() *keyboardLayout {
 	if os.Getenv("DISPLAY") == "" || os.Getenv("WAYLAND_DISPLAY") != "" ||
 		os.Getenv("XDG_SESSION_TYPE") == "wayland" {
@@ -171,7 +171,7 @@ func detectX11() *keyboardLayout {
 			set: func(index int) error {
 				names := x11LayoutNames()
 				if index < 0 || index >= len(names) {
-					return fmt.Errorf("нет раскладки с индексом %d", index)
+					return fmt.Errorf("no layout with index %d", index)
 				}
 				return setName(bin, names[index])
 			},
@@ -186,7 +186,7 @@ func setName(bin, name string) error {
 	return err
 }
 
-// x11LayoutNames парсит список раскладок из `setxkbmap -query` ("us,ru" → ["us","ru"]).
+// x11LayoutNames parses the layout list from `setxkbmap -query` ("us,ru" → ["us","ru"]).
 func x11LayoutNames() []string {
 	bin, err := exec.LookPath("setxkbmap")
 	if err != nil {
@@ -219,7 +219,7 @@ func runLayoutCmd(name string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// looksEnglish сообщает, что раскладка уже английская.
+// looksEnglish reports that the layout is already English.
 func looksEnglish(name string) bool {
 	s := strings.ToLower(strings.TrimSpace(name))
 	switch {
@@ -233,9 +233,9 @@ func looksEnglish(name string) bool {
 	return false
 }
 
-// setupLayout определяет бэкенд и переключает раскладку на targetIndex
-// (0-based). Возвращает функцию восстановления прежней раскладки; nil —
-// переключать нечего/нечем.
+// setupLayout detects a backend and switches the layout to targetIndex
+// (0-based). It returns a function restoring the previous layout; nil means
+// there is nothing to switch or no way to do it.
 func setupLayout(enabled bool, targetIndex int, restore bool) func() {
 	if !enabled || targetIndex < 0 {
 		return nil
@@ -243,8 +243,8 @@ func setupLayout(enabled bool, targetIndex int, restore bool) func() {
 	return switchLayout(detectKeyboardLayout(), targetIndex, restore)
 }
 
-// switchLayout — тестируемая часть setupLayout: тот же алгоритм для любого
-// бэкенда.
+// switchLayout is the testable part of setupLayout: the same algorithm for any
+// backend.
 func switchLayout(kl *keyboardLayout, targetIndex int, restore bool) func() {
 	if kl == nil || targetIndex < 0 {
 		return nil
@@ -252,7 +252,7 @@ func switchLayout(kl *keyboardLayout, targetIndex int, restore bool) func() {
 
 	prev, prevOK := kl.current()
 	if prevOK && targetIndex == 0 && looksEnglish(prev) {
-		return nil // уже en_us — лишний IPC и сброс модификаторов не нужны
+		return nil // already en_us: skip the extra IPC call and modifier reset
 	}
 	if err := kl.set(targetIndex); err != nil {
 		return nil
@@ -263,8 +263,8 @@ func switchLayout(kl *keyboardLayout, targetIndex int, restore bool) func() {
 	return func() { restoreLayout(kl, prev) }
 }
 
-// restoreLayout возвращает раскладку с прежним именем: напрямую, если бэкенд
-// это умеет, иначе перебором индексов (у mango и sway выбор идёт по индексу).
+// restoreLayout restores the layout with the given name: directly when the
+// backend supports it, otherwise by iterating indexes (mango and sway use indexes).
 func restoreLayout(kl *keyboardLayout, name string) {
 	if kl.setName != nil {
 		if err := kl.setName(name); err == nil {

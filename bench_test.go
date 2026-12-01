@@ -96,7 +96,7 @@ func BenchmarkRefilter(b *testing.B) {
 	}
 }
 
-// BenchmarkKeystrokes имитирует набор текста в лаунчере: Update + View на каждую клавишу.
+// BenchmarkKeystrokes simulates typing in the launcher: Update + View per key.
 func BenchmarkKeystrokes(b *testing.B) {
 	keys := []tea.KeyMsg{
 		{Type: tea.KeyRunes, Runes: []rune("f")},
@@ -116,11 +116,11 @@ func BenchmarkKeystrokes(b *testing.B) {
 	}
 }
 
-// BenchmarkLaunch измеряет запуск тривиального процесса. Было ~300 мс
-// (launch ждал таймер), стало ~1 мс (только fork+exec).
+// BenchmarkLaunch measures launching a trivial process. It used to take ~300 ms
+// (launch waited on a timer); now ~1 ms (fork+exec only).
 func BenchmarkLaunch(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		// "sleep 2" — как обычное GUI-приложение: живёт дольше 300 мс.
+		// "sleep 2" behaves like a normal GUI app: it outlives the 300 ms threshold.
 		if err := launch("sleep 2"); err != nil {
 			b.Fatal(err)
 		}

@@ -7,7 +7,7 @@ import (
 	"unicode"
 )
 
-// appImageDirs возвращает каталоги, в которых ищем AppImage-файлы.
+// appImageDirs returns the directories that are searched for AppImage files.
 func appImageDirs() []string {
 	dirs := []string{}
 	seen := map[string]struct{}{}
@@ -59,7 +59,7 @@ func appImageDirs() []string {
 	return dirs
 }
 
-// scanAppImages собирает найденные AppImage как записи лаунчера.
+// scanAppImages collects discovered AppImages as launcher entries.
 func scanAppImages() []Entry {
 	entries := []Entry{}
 	seen := map[string]struct{}{}
@@ -97,24 +97,24 @@ func scanAppImages() []Entry {
 	return entries
 }
 
-// isAppImageFile сообщает, что имя файла оканчивается на .appimage (регистр не важен).
+// isAppImageFile reports whether the file name ends with .appimage (case-insensitive).
 func isAppImageFile(name string) bool {
 	return strings.HasSuffix(strings.ToLower(name), ".appimage")
 }
 
-// appImageName превращает имя файла AppImage в человекочитаемое имя записи.
+// appImageName turns an AppImage file name into a human-readable entry name.
 func appImageName(fileName string) string {
 	// strip suffix case-insensitive
 	if strings.HasSuffix(strings.ToLower(fileName), ".appimage") {
 		fileName = fileName[:len(fileName)-len(".appimage")]
 	}
-	// Имя оставляем равным имени файла без суффикса: оно же служит «бинанарём»
-	// записи, поэтому Tab и выделение по кандидату сходятся точно.
+	// The name is kept equal to the file name without the suffix: the same string
+	// is used as the entry binary, so Tab and candidate selection match exactly.
 	return strings.TrimSpace(fileName)
 }
 
-// appImagePathFromExec выдёргивает путь к AppImage из строки Exec
-// (с учётом кавычек и префикса env VAR=value).
+// appImagePathFromExec extracts the AppImage path from an Exec line
+// (quotes and an env VAR=value prefix are taken into account).
 func appImagePathFromExec(execLine string) (string, bool) {
 	for _, f := range strings.Fields(cleanExec(execLine)) {
 		f = strings.Trim(f, `'"`)
@@ -125,7 +125,7 @@ func appImagePathFromExec(execLine string) (string, bool) {
 	return "", false
 }
 
-// appIdentity — «личность» приложения: имя в нижнем регистре без пунктуации.
+// appIdentity is the application "identity": lowercase name without punctuation.
 // "osu!" → "osu", "linuxdeploy-plugin-appimage" → "linuxdeploypluginappimage".
 func appIdentity(name string) string {
 	var b strings.Builder

@@ -106,8 +106,8 @@ func TestTabFlagUsesCache(t *testing.T) {
 	}
 }
 
-// TestTabFlagIsAsync проверяет, что первое нажатие Tab не вызывает man в Update,
-// а возвращает команду для фоновой загрузки.
+// TestTabFlagIsAsync checks that the first Tab does not run man inside Update
+// but returns a command for background loading.
 func TestTabFlagIsAsync(t *testing.T) {
 	m := newTestModel()
 	m.filter = "firefox -"
@@ -120,7 +120,7 @@ func TestTabFlagIsAsync(t *testing.T) {
 		t.Fatalf("filter не должен меняться до прихода флагов, получено %q", m.filter)
 	}
 
-	// Приход флагов: подставляется первый кандидат.
+	// Flags arrived: the first candidate is substituted.
 	m.applyFlags(flagsLoadedMsg{cmd: "firefox", flags: []string{"--help"}})
 	if m.filter != "firefox --help" {
 		t.Fatalf("filter = %q", m.filter)
@@ -133,7 +133,7 @@ func TestStaleFlagsDoNotTouchInput(t *testing.T) {
 	next, _ := m.Update(key("tab"))
 	m = next.(model)
 
-	// Пользователь уже набрал другую команду.
+	// The user already typed another command.
 	m.filter = "kitty -"
 	m.resetTab()
 	m.applyFlags(flagsLoadedMsg{cmd: "firefox", flags: []string{"--help"}})
@@ -182,7 +182,7 @@ func TestSetupLayoutDisabled(t *testing.T) {
 	}
 }
 
-// fakeLayout — бэкенд раскладки в памяти для проверки логики переключения.
+// fakeLayout is an in-memory layout backend for testing the switching logic.
 type fakeLayout struct {
 	layouts []string
 	idx     int
@@ -240,7 +240,7 @@ func TestSwitchLayoutNoRestore(t *testing.T) {
 	}
 }
 
-// makeEntries собирает записи для проверки сортировки выдачи.
+// makeEntries builds entries for result-ordering tests.
 func makeEntries(names ...[2]string) []Entry {
 	out := make([]Entry, 0, len(names))
 	for _, n := range names {
@@ -574,7 +574,7 @@ func TestNoClosestSubstitutionAfterNavigation(t *testing.T) {
 	if m.filter != "zzz-nope" {
 		t.Fatalf("после листания подстановка не должна выполняться, filter = %q", m.filter)
 	}
-	if !strings.Contains(m.message, "не найдено") {
+	if !strings.Contains(m.message, "not found") {
 		t.Fatalf("message = %q", m.message)
 	}
 }

@@ -16,13 +16,13 @@ func cleanExec(raw string) string {
 	return sanitizeExec(strings.TrimSpace(fieldCodeRe.ReplaceAllString(raw, "")))
 }
 
-// sanitizeExec убирает из команды Flatpak маркеры file-forwarding, которые
-// имеют смысл только при разворачивании .desktop файловым менеджером:
+// sanitizeExec removes Flatpak file-forwarding markers from the command; they
+// only make sense when a file manager expands a .desktop file:
 //
 //	flatpak run … --file-forwarding org.foo.Bar @@u %U @@  →  flatpak run … org.foo.Bar
 //
-// Без этого прямой запуск Exec из .desktop падал бы на аргументах "@@u"/"@@".
-// Для команд, которые не являются вызовом flatpak, строка не меняется.
+// Without this, running the Exec from .desktop directly would fail on the
+// "@@u"/"@@" arguments. Commands that are not flatpak invocations are untouched.
 func sanitizeExec(cmd string) string {
 	if !strings.Contains(cmd, "@@") && !strings.Contains(cmd, "--file-forwarding") {
 		return cmd
@@ -41,7 +41,7 @@ func sanitizeExec(cmd string) string {
 	return strings.Join(out, " ")
 }
 
-// isNotFound сообщает, что ошибка запуска — «команда не найдена в $PATH».
+// isNotFound reports that a launch error means "command not found in $PATH".
 func isNotFound(err error) bool {
 	if err == nil {
 		return false
@@ -49,25 +49,25 @@ func isNotFound(err error) bool {
 	if errors.Is(err, exec.ErrNotFound) {
 		return true
 	}
-	// На разных платформах/шеллах текст может отличаться.
+	// The text differs between platforms and shells.
 	s := strings.ToLower(err.Error())
 	return strings.Contains(s, "executable file not found") ||
 		strings.Contains(s, "not found in $path") ||
 		strings.Contains(s, "no such file or directory")
 }
 
-// needsShell сообщает, что строку нужно отдать шеллу (перенаправления, пайпы,
-// кавычки и т.п.). Проверка дешёвая и выполняется один раз на запуск.
+// needsShell reports whether the line has to be passed to a shell (redirects,
+// pipes, quotes and so on). The check is cheap and runs once per launch.
 func needsShell(line string) bool {
 	return strings.ContainsAny(line, " \t|&;<>()$`\"'")
 }
 
-// launch запускает строку команды, не дожидаясь её завершения.
+// launch starts a command line without waiting for it to finish.
 //
-// Раньше здесь был select с таймером на 300 мс, и Enter закрывал лаунчер
-// только через 300 мс после фактического запуска. Ожидание было не нужно:
-// единственная полезная ошибка — «команда не найдена», а её возвращает
-// cmd.Start() сразу.
+// This used to be a select with a 300 ms timer, so Enter closed the launcher
+// only 300 ms after the actual launch. The wait was pointless: the only useful
+// error is "command not found", and cmd.Start() returns it
+// immediately.
 func launch(line string) error {
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -75,8 +75,8 @@ func launch(line string) error {
 	}
 
 	var cmd *exec.Cmd
-	// Путь к существующему исполняемому файлу (например AppImage) запускаем
-	// напрямую, даже если в пути есть пробелы — шелл тут не нужен.
+	// A path to an existing executable file (an AppImage, for example) is executed
+	// directly even if the path contains spaces: no shell is needed here.
 	if !needsShell(line) || isExecutableFile(line) {
 		cmd = exec.Command(line)
 	} else {
@@ -89,18 +89,18 @@ func launch(line string) error {
 		cmd.Stdout = devNull
 		cmd.Stderr = devNull
 	}
-	// Setsid: приложение не должно умереть вместе с терминалом лаунчера.
+	// Setsid: the application must not die together with the launcher terminal.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	// Release вместо Wait: не копим зомби и не ждём завершения приложения
-	// (иначе долгоживущий процесс держал бы лаунчер открытым).
+	// Release instead of Wait: no zombies and no waiting for the application
+	// (a long-lived process would otherwise keep the launcher open).
 	return cmd.Process.Release()
 }
 
-// isExecutableFile сообщает, что путь указывает на существующий исполняемый файл.
+// isExecutableFile reports whether the path points to an existing executable file.
 func isExecutableFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0

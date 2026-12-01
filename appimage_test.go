@@ -102,8 +102,8 @@ func TestScanAppImages(t *testing.T) {
 	}
 }
 
-// TestAppImagesIntegrated: initialModel подхватывает AppImage как запись,
-// а scanBinsCmd добавляет его имя в кандидаты Tab.
+// TestAppImagesIntegrated: initialModel picks AppImage files up as entries
+// and scanBinsCmd adds their names to the Tab candidates.
 func TestAppImagesIntegrated(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "uniq-app.appimage"), []byte("x"), 0o755); err != nil {
@@ -136,7 +136,7 @@ func TestAppImagesIntegrated(t *testing.T) {
 	}
 }
 
-// TestAppImageDeduplicated: если .desktop уже ссылается на AppImage, запись не дублируется.
+// TestAppImageDeduplicated: an AppImage referenced by .desktop is not duplicated.
 func TestAppImageDeduplicated(t *testing.T) {
 	imgDir := t.TempDir()
 	img := filepath.Join(imgDir, "dup-app.appimage")
@@ -209,8 +209,8 @@ func TestAppImagePathFromExec(t *testing.T) {
 	}
 }
 
-// TestAppImageIdentityDedupe: сырая копия AppImage с другим именем файла не
-// добавляется, если .desktop уже запускает AppImage того же приложения.
+// TestAppImageIdentityDedupe: a raw AppImage copy with a different file name is
+// not added when .desktop already launches an AppImage of the same application.
 func TestAppImageIdentityDedupe(t *testing.T) {
 	imgDir := t.TempDir()
 	integrated := filepath.Join(imgDir, "osu!.appimage_2026.appimage")
@@ -249,8 +249,8 @@ func TestAppImageIdentityDedupe(t *testing.T) {
 	}
 }
 
-// TestAppImageKeptWhenIntegrationBroken: если интеграция ссылается на удалённый
-// файл, рабочий AppImage всё равно попадает в список.
+// TestAppImageKeptWhenIntegrationBroken: when the integration points at a deleted
+// file, the working AppImage still makes it into the list.
 func TestAppImageKeptWhenIntegrationBroken(t *testing.T) {
 	imgDir := t.TempDir()
 	working := filepath.Join(imgDir, "app.appimage")

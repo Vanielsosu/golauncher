@@ -78,6 +78,9 @@ go install github.com/Vanielsosu/golauncher@latest
 The binary is placed in `$(go env GOPATH)/bin` (usually `~/go/bin`), which has to
 be in `$PATH`.
 
+Ready-to-run Linux binaries (amd64 and arm64) are attached to the
+[releases](https://github.com/Vanielsosu/golauncher/releases) page.
+
 ## Usage
 
 ```sh
@@ -172,6 +175,7 @@ Flags:
 | `-layout N` | layout to switch to, 1-based (default `1`, the first layout); `0` disables switching |
 | `-restore-layout` | restore the previous layout when the launcher exits |
 | `-timing` | print startup timings to stderr after exit (useful when started from a terminal) |
+| `-version` | print the version and exit |
 
 ## Window manager integration
 

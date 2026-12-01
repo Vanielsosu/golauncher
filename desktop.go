@@ -19,23 +19,23 @@ type Entry struct {
 	Exec string
 	Path string
 
-	// Предвычисленные ключи поиска: заполняются при сканировании, чтобы не
-	// вызывать strings.ToLower на каждую запись при каждом нажатии клавиши.
+	// Precomputed search keys: filled during scanning so that strings.ToLower is
+	// not called for every entry on every keystroke.
 	nameLower string
 	execLower string
 	binLower  string
 }
 
-// prepare заполняет поисковые ключи записи.
+// prepare fills the search keys of an entry.
 func (e *Entry) prepare() {
 	e.nameLower = strings.ToLower(e.Name)
 	e.execLower = strings.ToLower(e.Exec)
 	e.binLower = strings.ToLower(binNameOf(e.Exec))
 }
 
-// binNameOf возвращает имя исполняемого файла из строки Exec. Для Flatpak это
-// идентификатор приложения: "flatpak run org.gnome.baobab" → "org.gnome.baobab",
-// чтобы поиск, Tab и Enter работали по имени приложения, а не по "flatpak".
+// binNameOf returns the executable name from an Exec line. For Flatpak it is
+// the application ID: "flatpak run org.gnome.baobab" → "org.gnome.baobab", so
+// that search, Tab and Enter work with the application name, not "flatpak".
 func binNameOf(execLine string) string {
 	cmd := cleanExec(execLine)
 	fields := strings.Fields(cmd)
@@ -48,16 +48,16 @@ func binNameOf(execLine string) string {
 	}
 	head, _ := splitHeadTail(cmd)
 	base := filepath.Base(head)
-	// У AppImage «бинарь» — имя файла без суффикса, чтобы Tab и Enter
-	// работали по имени приложения: myapp.appimage → myapp.
+	// For AppImage the "binary" is the file name without the suffix, so that Tab
+	// and Enter work with the application name: myapp.appimage → myapp.
 	if strings.HasSuffix(strings.ToLower(base), ".appimage") {
 		base = base[:len(base)-len(".appimage")]
 	}
 	return base
 }
 
-// Геттеры на случай записи, собранной не через parseDesktopFile (тесты,
-// ручное создание): ключи досчитываются лениво и один раз.
+// Getters for entries not built by parseDesktopFile (tests, manual
+// construction): keys are computed lazily, once.
 
 func (e *Entry) lowerName() string {
 	if e.nameLower == "" && e.Name != "" {
@@ -80,8 +80,8 @@ func (e *Entry) lowerBin() string {
 	return e.binLower
 }
 
-// desktopDirs возвращает каталоги с .desktop-файлами в порядке приоритета:
-// пользовательские, затем из XDG_DATA_DIRS, затем экспорт Flatpak.
+// desktopDirs returns the .desktop directories in priority order: user ones,
+// then XDG_DATA_DIRS, then the Flatpak export.
 func desktopDirs() []string {
 	var dirs []string
 	seen := make(map[string]struct{}, 8)
@@ -115,20 +115,20 @@ func desktopDirs() []string {
 		add(filepath.Join(dir, "applications"))
 	}
 
-	// Flatpak: системный и пользовательский экспорт приложений.
+	// Flatpak: system-wide and per-user application export.
 	add("/var/lib/flatpak/exports/share/applications")
 	if home != "" {
 		add(filepath.Join(home, ".local", "share", "flatpak", "exports", "share", "applications"))
 	}
 
-	// Snap и Nix (если установлены).
+	// Snap and Nix (when installed).
 	add("/var/lib/snapd/desktop/applications")
 	if home != "" {
 		add(filepath.Join(home, ".nix-profile", "share", "applications"))
 	}
 	add("/nix/var/nix/profiles/default/share/applications")
 
-	// Классические пути — на случай нестандартного окружения.
+	// Classic paths, for unusual environments.
 	if home != "" {
 		add(filepath.Join(home, ".local", "share", "applications"))
 	}
@@ -140,15 +140,15 @@ func desktopDirs() []string {
 func scanDesktopFiles() []Entry {
 	dirs := desktopDirs()
 
-	// Один getdents на каталог вместо filepath.Glob, который добавляет ещё и
-	// сопоставление с шаблоном для каждого имени.
+	// One getdents per directory instead of filepath.Glob, which also adds
+	// pattern matching for every name.
 	var paths []string
 	for _, dir := range dirs {
 		f, err := os.Open(dir)
 		if err != nil {
 			continue
 		}
-		des, _ := f.ReadDir(-1) // без сортировки: порядок здесь не нужен
+		des, _ := f.ReadDir(-1) // unsorted: the order does not matter here
 		f.Close()
 		for _, de := range des {
 			if de.IsDir() || !strings.HasSuffix(de.Name(), ".desktop") {
@@ -161,8 +161,8 @@ func scanDesktopFiles() []Entry {
 		return nil
 	}
 
-	// Разбор .desktop-файлов параллельно: каждый файл — отдельное открытие и
-	// чтение, они независимы. Порядок результатов сохраняется.
+	// .desktop files are parsed in parallel: every file is an independent open and
+	// read. The result order is preserved.
 	entries := make([]Entry, len(paths))
 	ok := make([]bool, len(paths))
 
@@ -257,9 +257,9 @@ func parseDesktopFile(path string) (Entry, bool) {
 	return entry, true
 }
 
-// pathBinDirs возвращает каталоги из $PATH в порядке поиска (плюс стандартные,
-// если их там нет). Так в Tab попадают в том числе Flatpak-приложения из
-// /var/lib/flatpak/exports/bin и пользовательский ~/.local/bin.
+// pathBinDirs returns the $PATH directories in search order (plus the standard
+// ones if they are missing). This is how Flatpak applications from
+// /var/lib/flatpak/exports/bin and the user's ~/.local/bin reach Tab.
 func pathBinDirs() []string {
 	var dirs []string
 	seen := make(map[string]struct{}, 16)
@@ -282,12 +282,12 @@ func pathBinDirs() []string {
 	return dirs
 }
 
-// scanPathBinaries собирает имена исполняемых файлов из каталогов $PATH.
+// scanPathBinaries collects executable names from the $PATH directories.
 //
-// Было: os.Stat на каждый из ~3000 файлов (~5 мс) и обрезание расширения,
-// из-за которого "python3.11" превращался в несуществующий "python3".
-// Стало: ReadDir (тип файла берётся из dirent, без stat на каждый файл),
-// настоящие имена и дедупликация после сортировки вместо map.
+// Before: os.Stat for each of ~3000 files (~5 ms) and extension trimming that
+// turned "python3.11" into a non-existent "python3".
+// Now: ReadDir (the file type comes from the dirent, no stat per file), real
+// names and deduplication after sorting instead of a map.
 func scanPathBinaries() []string {
 	dirs := pathBinDirs()
 	out := make([]string, 0, 4096)
@@ -296,7 +296,7 @@ func scanPathBinaries() []string {
 		if err != nil {
 			continue
 		}
-		des, _ := f.ReadDir(-1) // без сортировки: сортируем итоговый список
+		des, _ := f.ReadDir(-1) // unsorted: the final list is sorted below
 		f.Close()
 		for _, de := range des {
 			name := de.Name()
@@ -307,7 +307,7 @@ func scanPathBinaries() []string {
 		}
 	}
 	sort.Strings(out)
-	// /usr/local/bin и /usr/bin иногда дублируются (одинаковые имена).
+	// /usr/local/bin and /usr/bin sometimes contain the same names.
 	uniq := out[:0]
 	for i, name := range out {
 		if i > 0 && name == out[i-1] {
@@ -326,28 +326,28 @@ func splitHeadTail(s string) (string, string) {
 	return s[:i], s[i:]
 }
 
-// ---------- флаги из mandb/man ----------
+// ---------- flags from mandb/man ----------
 
 var flagTokenRe = regexp.MustCompile(`^--?[A-Za-z0-9][A-Za-z0-9_-]*`)
 
-// manPath ищется в $PATH один раз: раньше exec.LookPath вызывался на каждый Tab.
+// manPath is looked up in $PATH once: exec.LookPath used to run on every Tab.
 var (
 	manOnce sync.Once
 	manPath string
 )
 
-// manAvailable сообщает, доступен ли man (и, следовательно, mandb-индекс).
+// manAvailable reports whether man (and therefore the mandb index) is available.
 func manAvailable() bool {
 	manOnce.Do(func() { manPath, _ = exec.LookPath("man") })
 	return manPath != ""
 }
 
-// flagsFromMan запускает `man <cmd>` и вытаскивает токены флагов
-// из строк, начинающихся с "-". Используется MANWIDTH и MANPAGER=cat,
-// чтобы получить плоский текст без интерактивного пейджера.
+// flagsFromMan runs `man <cmd>` and extracts flag tokens from lines that start
+// with "-". MANWIDTH and MANPAGER=cat are used to get plain text without an
+// interactive pager.
 //
-// Вызывается только из фоновой команды bubbletea, поэтому UI не подвисает.
-// Таймаут защищает от зависшего man.
+// It is only called from a bubbletea background command, so the UI never freezes.
+// The timeout protects against a hung man.
 func flagsFromMan(cmd string) ([]string, bool) {
 	if !manAvailable() {
 		return nil, false
@@ -387,7 +387,7 @@ func flagsFromMan(cmd string) ([]string, bool) {
 	return out, true
 }
 
-// ---------- поиск ближайшего .desktop ----------
+// ---------- closest .desktop lookup ----------
 
 func findClosestDesktop(query string, entries []Entry) (Entry, bool) {
 	q := strings.ToLower(strings.TrimSpace(query))
@@ -445,28 +445,28 @@ func matchScore(q string, e Entry) int {
 	return score
 }
 
-// ---------- сортировка выдачи по качеству совпадения ----------
+// ---------- ranking of the results by match quality ----------
 
-// Ярусы совпадения, от худшего к лучшему.
+// Match tiers, from worst to best.
 const (
-	rankNone      = iota // совпадение только в полной строке Exec
-	rankContains         // запрос встречается в середине названия/бинаря
-	rankWordStart        // запрос начинается с начала слова
-	rankPrefix           // запрос — начало названия/бинаря
-	rankExact            // полное совпадение
+	rankNone      = iota // match only in the full Exec line
+	rankContains         // query appears in the middle of the name/binary
+	rankWordStart        // query starts at a word boundary
+	rankPrefix           // query is a prefix of the name/binary
+	rankExact            // exact match
 )
 
 const noPos = 1 << 30
 
-// matchHit — найденная запись вместе с оценкой совпадения.
+// matchHit is a matched entry together with its match score.
 type matchHit struct {
 	entry Entry
 	rank  int
 	pos   int
 }
 
-// rankMatch возвращает ярус совпадения и позицию первого вхождения запроса
-// в название или имя бинаря (оба уже в нижнем регистре).
+// rankMatch returns the match tier and the position of the first occurrence of
+// the query in the name or the binary name (both already lowercase).
 func rankMatch(q string, e *Entry) (rank, pos int) {
 	pos = noPos
 	check := func(s string) {
@@ -494,8 +494,8 @@ func rankMatch(q string, e *Entry) (rank, pos int) {
 	return rank, pos
 }
 
-// isWordStart сообщает, что с индекса i начинается слово: "file manager",
-// "gnome-terminal", "org.gnome.Nautilus" и т.п.
+// isWordStart reports whether a word starts at index i: "file manager",
+// "gnome-terminal", "org.gnome.Nautilus" and so on.
 func isWordStart(s string, i int) bool {
 	if i <= 0 || i >= len(s) {
 		return false

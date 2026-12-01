@@ -18,18 +18,18 @@ const (
 	tabFlag
 )
 
-// flagResult — результат чтения man-страницы: либо флаги, либо текст ошибки.
+// flagResult is the result of reading a man page: either flags or an error text.
 type flagResult struct {
 	flags []string
 	err   string
 }
 
-// binNamesMsg приходит из фоновой команды со списком бинарей $PATH.
+// binNamesMsg comes from the background command with the $PATH binary list.
 type binNamesMsg struct {
 	names []string
 }
 
-// flagsLoadedMsg приходит из фоновой команды, читающей man-страницу.
+// flagsLoadedMsg comes from the background command that reads a man page.
 type flagsLoadedMsg struct {
 	cmd   string
 	flags []string
@@ -40,17 +40,17 @@ type model struct {
 	all       []Entry
 	filtered  []Entry
 	binNames  []string
-	binLower  []string // binNames в нижнем регистре: Tab не вызывает ToLower на каждый ввод
-	binsReady bool     // список бинарей уже загружен фоном
+	binLower  []string // binNames in lowercase: Tab does not call ToLower on every keystroke
+	binsReady bool     // the binary list has been loaded in the background
 	filter    string
 	cursor    int
 	message   string
 
 	quitAfterRun bool
 
-	// navigated — список листали стрелками (или Home/End/PgUp/PgDn) после
-	// последнего изменения запроса. Тогда Enter запускает ровно выделенный
-	// пункт, без «подбора» по введённому тексту.
+	// navigated means the list was scrolled with the arrow keys (or Home/End/PgUp/PgDn)
+	// since the last query change. Enter then launches exactly the highlighted entry,
+	// without fuzzy substitution based on the typed text.
 	navigated bool
 
 	tabMode      tabMode
@@ -60,21 +60,21 @@ type model struct {
 	tabIndex     int
 	tabReplaceAt int
 
-	// Кеш флагов из man: man вызывается один раз на команду и в фоне.
+	// Man flag cache: man runs once per command and in the background.
 	flagCache map[string]flagResult
 	loading   map[string]bool
 }
 
-// initialModel готовит модель к первому кадру: только .desktop (они нужны
-// сразу). Список бинарей читается фоном из Init — он нужен лишь на Tab,
-// и его сканирование (~1.3 мс) больше не задерживает появление окна.
-// appendAppImages добавляет AppImage, для которых ещё нет .desktop-записи
-// (интеграторы вроде Gear Lever создают её не сразу).
+// initialModel prepares the model for the first frame: only .desktop entries,
+// because they are needed immediately. The binary list is read in the background
+// from Init: it is only needed for Tab and its scan (~1.3 ms) no longer delays the window.
+// appendAppImages adds AppImages that have no .desktop entry yet
+// (integrators such as Gear Lever do not create one immediately).
 //
-// Дубликат определяется двумя способами: .desktop уже запускает этот же путь,
-// либо .desktop запускает AppImage с тем же именем приложения. Второй случай
-// нужен, когда интегрированная копия называется иначе: osu.appimage и
-// osu!.appimage_2026_1117_0-lazer.appimage — одно приложение, а пути разные.
+// A duplicate is detected in two ways: .desktop already launches this exact path,
+// or .desktop launches an AppImage with the same application name. The second
+// case matters when the integrated copy has a different file name: osu.appimage
+// and osu!.appimage_2026_1117_0-lazer.appimage are one application with different paths.
 func appendAppImages(entries []Entry) []Entry {
 	known := make(map[string]struct{}, len(entries))
 	for i := range entries {
@@ -82,7 +82,7 @@ func appendAppImages(entries []Entry) []Entry {
 		if !ok {
 			continue
 		}
-		// Сломанная интеграция (файл удалён) не должна скрывать рабочий AppImage.
+		// A broken integration (deleted file) must not hide a working AppImage.
 		if info, err := os.Stat(path); err != nil || info.IsDir() {
 			continue
 		}
@@ -124,7 +124,7 @@ func initialModel() model {
 
 func (m model) Init() tea.Cmd { return scanBinsCmd }
 
-// scanBinsCmd собирает кандидатов для Tab: бинари из $PATH и имена AppImage.
+// scanBinsCmd collects Tab candidates: $PATH binaries and AppImage names.
 func scanBinsCmd() tea.Msg {
 	names := scanPathBinaries()
 	for _, img := range scanAppImages() {
@@ -211,14 +211,14 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "backspace":
 		if r := []rune(m.filter); len(r) > 0 {
-			// По рунам, а не по байтам: иначе backspace ломает UTF-8 (кириллицу).
+			// By runes, not bytes: otherwise backspace breaks UTF-8 (Cyrillic).
 			m.filter = string(r[:len(r)-1])
 			m.refilter()
 			m.resetTab()
 		}
 	default:
 		if msg.Alt {
-			break // не вставляем букву от alt+<клавиша>
+			break // do not insert a letter for alt+<key>
 		}
 		if msg.Paste && len(msg.Runes) > 0 {
 			m.filter += string(msg.Runes)
@@ -235,15 +235,15 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// refilter пересобирает выдачу под текущий запрос.
+// refilter rebuilds the result list for the current query.
 //
-// Пока запрос пуст, порядок исходный (как в .desktop-каталогах). Как только
-// что-то введено, выдача сортируется по качеству совпадения: точное совпадение,
-// затем совпадение с начала названия/бинаря, затем с начала слова, затем
-// вхождение в середину. Внутри одного яруса — по позиции совпадения, при
-// равенстве сохраняется исходный порядок.
+// While the query is empty the order is the original one (as in the .desktop
+// directories). As soon as something is typed, results are ranked by match
+// quality: exact match, then a match at the start of the name/binary, then at a
+// word start, then a substring. Within one tier results are ordered by match
+// position and the original order breaks ties.
 func (m *model) refilter() {
-	// Запрос изменился — ручной выбор стрелками больше не действует.
+	// The query changed — manual arrow-key selection no longer applies.
 	m.navigated = false
 	if m.filter == "" {
 		m.filtered = m.all
@@ -276,7 +276,7 @@ func (m *model) refilter() {
 		out[i] = hits[i].entry
 	}
 	m.filtered = out
-	// Лучшее совпадение всегда сверху — курсор встаёт на него.
+	// The best match is always on top, so the cursor moves onto it.
 	m.cursor = 0
 }
 
@@ -308,7 +308,7 @@ func (m *model) cycleTab() tea.Cmd {
 
 func (m *model) cycleBin() {
 	if !m.binsReady {
-		m.message = "список бинарей ещё загружается…"
+		m.message = "the binary list is still loading…"
 		return
 	}
 	if m.tabMode != tabBin {
@@ -336,15 +336,15 @@ func (m *model) cycleBin() {
 	m.tabIndex = (m.tabIndex + 1) % len(m.tabCands)
 	m.filter = m.tabCands[m.tabIndex]
 	m.refilter()
-	// Подставленный кандидат становится ещё и выделенным пунктом списка.
+	// The substituted candidate also becomes the highlighted list entry.
 	m.selectByBinName(m.filter)
 }
 
-// cycleFlag: флаги берутся из man (mandb-индекс).
+// cycleFlag: flags come from man (the mandb index).
 //
-// Первое нажатие Tab ставит чтение man в очередь и сразу отпускает UI: раньше
-// man вызывался прямо в Update, и окно замирало на 20–200 мс. Повторный Tab
-// во время загрузки ничего не добавляет, а при готовом кеше работает мгновенно.
+// The first Tab queues the man read and releases the UI immediately: man used to
+// run directly in Update and froze the window for 20–200 ms. Repeated Tab while
+// loading adds nothing, and with a warm cache it is instant.
 func (m *model) cycleFlag() tea.Cmd {
 	head, _ := splitHeadTail(m.filter)
 	lastSpace := strings.LastIndexAny(m.filter, " \t")
@@ -360,7 +360,7 @@ func (m *model) cycleFlag() tea.Cmd {
 		m.tabCands = m.tabCands[:0]
 
 		if !manAvailable() {
-			m.message = "man/mandb не найден. Попробуйте: " + head + " --help"
+			m.message = "man/mandb not found. Try: " + head + " --help"
 			return nil
 		}
 
@@ -371,7 +371,7 @@ func (m *model) cycleFlag() tea.Cmd {
 			}
 			m.buildFlagCands()
 			if len(m.tabCands) == 0 {
-				m.message = "в man для " + head + " не найдено флагов по префиксу «" + m.tabPrefix + "»"
+				m.message = "no flags with prefix “" + m.tabPrefix + "” in the man page for " + head
 				return nil
 			}
 			m.message = ""
@@ -380,11 +380,11 @@ func (m *model) cycleFlag() tea.Cmd {
 		}
 
 		if m.loading[head] {
-			m.message = "загружаю флаги из man для " + head + "…"
+			m.message = "loading flags from man for " + head + "…"
 			return nil
 		}
 		m.loading[head] = true
-		m.message = "загружаю флаги из man для " + head + "…"
+		m.message = "loading flags from man for " + head + "…"
 		return loadFlagsCmd(head)
 	}
 
@@ -400,8 +400,8 @@ func loadFlagsCmd(head string) tea.Cmd {
 		if !ok {
 			return flagsLoadedMsg{
 				cmd: head,
-				err: "не удалось получить man-страницу для " + head +
-					". Попробуйте: " + head + " --help",
+				err: "failed to read the man page for " + head +
+					". Try: " + head + " --help",
 			}
 		}
 		return flagsLoadedMsg{cmd: head, flags: flags}
@@ -417,7 +417,7 @@ func (m *model) applyFlags(msg flagsLoadedMsg) {
 		m.flagCache[msg.cmd] = flagResult{flags: msg.flags}
 	}
 
-	// Пользователь уже набрал другую команду — кеш пополнили, экран не трогаем.
+	// The user already typed another command — the cache is updated, the screen is left alone.
 	if m.tabMode != tabFlag || m.tabCmd != msg.cmd {
 		return
 	}
@@ -430,7 +430,7 @@ func (m *model) applyFlags(msg flagsLoadedMsg) {
 
 	m.buildFlagCands()
 	if len(m.tabCands) == 0 {
-		m.message = "в man для " + msg.cmd + " не найдено флагов по префиксу «" + m.tabPrefix + "»"
+		m.message = "no flags with prefix “" + m.tabPrefix + "” in the man page for " + msg.cmd
 		return
 	}
 	m.message = ""
@@ -460,8 +460,8 @@ func (m *model) advanceFlag() {
 	}
 }
 
-// selectByBinName выделяет запись, чей бинарь совпадает с именем: после Tab
-// подставленный кандидат становится выбранным пунктом, а не просто текстом.
+// selectByBinName highlights the entry whose binary matches the name: after Tab
+// the substituted candidate becomes the selected item, not just text.
 func (m *model) selectByBinName(name string) bool {
 	if name == "" || len(m.filtered) == 0 {
 		return false
@@ -476,7 +476,7 @@ func (m *model) selectByBinName(name string) bool {
 	return false
 }
 
-// selected возвращает запись под курсором.
+// selected returns the entry under the cursor.
 func (m *model) selected() *Entry {
 	if m.cursor < 0 || m.cursor >= len(m.filtered) {
 		return nil
@@ -484,8 +484,8 @@ func (m *model) selected() *Entry {
 	return &m.filtered[m.cursor]
 }
 
-// bareBinName сообщает, что строка — только имя программы, совпадающее
-// с бинарём записи (без аргументов и флагов).
+// bareBinName reports that the line is only the program name matching the
+// binary name of the entry (no arguments or flags).
 func bareBinName(line string, e *Entry) bool {
 	if strings.ContainsAny(line, " \t") {
 		return false
@@ -493,18 +493,18 @@ func bareBinName(line string, e *Entry) bool {
 	return strings.EqualFold(line, binNameOf(e.Exec))
 }
 
-// target решает, что запускать по Enter.
+// target decides what Enter should launch.
 //
-// Если в строке только имя программы, совпадающее с бинарём выделенного
-// пункта, запускается запись целиком — с аргументами из .desktop (например,
-// "firefox" → "firefox --new-window"). Как только в строке появляются
-// аргументы или флаги, запускается ровно введённое.
+// If the line is only the program name matching the binary name of the selected
+// entry, the whole entry is launched — with its .desktop arguments (for example
+// "firefox" → "firefox --new-window"). As soon as the line contains arguments
+// or flags, exactly what was typed is launched.
 func (m *model) target() (string, bool) {
 	line := strings.TrimSpace(m.filter)
 	sel := m.selected()
 
-	// Список листали стрелками: запускаем ровно то, что выделено, без
-	// подстановок по тексту. Если выделить нечего — остаётся введённая строка.
+	// The list was scrolled with the arrows: launch exactly the highlighted item,
+	// without substitutions based on the text. If nothing is highlighted, the typed line stays.
 	if m.navigated {
 		if sel != nil {
 			if cmd := cleanExec(sel.Exec); cmd != "" {
@@ -546,16 +546,16 @@ func (m *model) run() {
 				m.filter = cleanExec(e.Exec)
 				m.refilter()
 				m.resetTab()
-				m.message = "не найдено в $PATH; подставлено ближайшее: " + e.Name +
-					" (" + cleanExec(e.Exec) + "). Enter — запустить."
+				m.message = "not found in $PATH; substituted the closest match: " + e.Name +
+					" (" + cleanExec(e.Exec) + "). Press Enter to run."
 				return
 			}
 		}
-		m.message = "не найдено в $PATH: " + line
+		m.message = "not found in $PATH: " + line
 		return
 	}
 
-	m.message = "ошибка: " + err.Error()
+	m.message = "error: " + err.Error()
 }
 
 var (
@@ -566,9 +566,9 @@ var (
 
 func (m model) View() string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render("Лаунчер приложений"))
+	b.WriteString(titleStyle.Render("Application launcher"))
 	b.WriteString("\n\n")
-	b.WriteString("Поиск: " + m.filter + "█\n\n")
+	b.WriteString("Search: " + m.filter + "█\n\n")
 
 	const window = 15
 	start := 0
@@ -593,11 +593,11 @@ func (m model) View() string {
 		b.WriteString(line + "\n")
 	}
 	if len(m.filtered) == 0 && m.filter != "" {
-		b.WriteString(hintStyle.Render("  ничего не найдено") + "\n")
+		b.WriteString(hintStyle.Render("  nothing found") + "\n")
 	}
 
 	b.WriteString("\n")
-	b.WriteString(hintStyle.Render("↑/↓ выбор · PgUp/PgDn · Home/End · Tab: бинарь/флаг(man) · Enter запуск · Esc выход"))
+	b.WriteString(hintStyle.Render("↑/↓ select · PgUp/PgDn · Home/End · Tab: binary/flag (man) · Enter run · Esc quit"))
 	if m.message != "" {
 		b.WriteString("\n\n" + m.message)
 	}
