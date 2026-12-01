@@ -36,23 +36,70 @@ opens.
 
 ## Requirements
 
-Build-time:
+### Build-time
 
-- Go 1.21 or newer (see `go.mod`).
-- Network access on the first build so Go can download the pinned modules, or a
-  pre-populated module cache. No C compiler is required: all dependencies are
-  pure Go.
+| Dependency | Why it is needed | Install |
+| :-- | :-- | :-- |
+| Go **1.21+** | compiler (`go build`/`go install`) | `pacman -S go` / `apt install golang-go` / `dnf install golang` / `nix-shell -p go` |
+| Network access | first build downloads the modules pinned in `go.sum` | only the first build; later builds use the module cache |
+| *no C toolchain* | all dependencies are pure Go | — |
 
-Runtime:
+The Go dependencies themselves (`bubbletea`, `lipgloss`, `BurntSushi/toml` and
+their transitive packages) are fetched automatically and are **not** installed
+system-wide.
 
-- A terminal emulator to host the TUI window (`kitty`, `foot`, `alacritty`,
-  `wezterm`, …).
-- Optional, detected automatically:
-  - `man` from `man-db` — <kbd>Tab</kbd> completion of command flags;
-  - `mmsg` (MangoWM), `swaymsg` (Sway), `niri msg` (niri), `hyprctl` (Hyprland),
-    `xkblayout-state` or `xkb-switch` (X11) — keyboard-layout switching;
-  - `flatpak` — launching Flatpak applications (their entries are read from the
-    export directories even without the CLI).
+### Runtime
+
+| Dependency | Needed for | Install (examples) |
+| :-- | :-- | :-- |
+| A terminal emulator | the launcher is a TUI window | `kitty`, `foot`, `alacritty`, `wezterm`, `xterm` |
+| Monospace font with the glyphs of your language | readable text | see the table below |
+| `man` from `man-db` *(optional)* | <kbd>Tab</kbd> completion of command flags | `pacman -S man-db` / `apt install man-db` / `dnf install man-db` |
+| `mmsg`, `swaymsg`, `niri`, `hyprctl`, `xkblayout-state` or `xkb-switch` *(optional)* | keyboard-layout switching | comes with your compositor; on X11 `pacman -S xkb-switch` / `apt install xkb-switch` |
+| `flatpak` *(optional)* | launching Flatpak applications | `pacman -S flatpak` / `apt install flatpak` |
+
+None of the optional tools is required: features are detected at runtime and
+simply stay disabled when a tool is missing. `.desktop`, AppImage, Snap and Nix
+entries are read from the file system and do not need their CLIs.
+
+### Fonts
+
+The interface is plain text: Latin/Cyrillic letters, arrows `↑ ↓`, `★` for
+favorites, and the localized strings of the selected language.
+
+| `language` | Font requirement |
+| :-- | :-- |
+| `en`, `fr`, `es`, `de`, `it`, `pt` | any monospace font that covers Latin and its accents (almost every one does: DejaVu Sans Mono, Noto Sans Mono, JetBrains Mono, Fira Code, …) |
+| `ru` | a font with Cyrillic coverage — the same fonts above cover it; avoid Latin-only bitmap fonts |
+| `zh`, `ja`, `ko` | a **CJK** font with the right glyph set: Noto Sans CJK, Source Han Sans, Sarasa Gothic; without it the characters render as `□`/`?` |
+
+Install examples:
+
+```sh
+# Arch
+sudo pacman -S noto-fonts noto-fonts-cjk
+
+# Debian / Ubuntu
+sudo apt install fonts-dejavu-core fonts-noto-cjk
+
+# Fedora
+sudo dnf install dejavu-sans-mono-fonts google-noto-sans-cjk-fonts
+
+# NixOS (~/.config/nixos/configuration.nix)
+fonts.packages = [ pkgs.dejavu_fonts pkgs.noto-fonts-cjk-sans ];
+```
+
+Check the coverage of the installed fonts with fontconfig:
+
+```sh
+fc-list :lang=ru family | head   # Cyrillic
+fc-list :lang=zh family | head   # Chinese (also :lang=ja, :lang=ko)
+fc-match -s monospace | head     # what the terminal will actually use
+```
+
+CJK characters are double-width; the launcher prints one entry per line, so the
+list stays aligned, but the hint line becomes wider in those languages. If
+glyphs show up as boxes, install a CJK font (and restart the terminal).
 
 ## Installation
 
