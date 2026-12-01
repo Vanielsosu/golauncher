@@ -1,0 +1,11 @@
+# Build output
+/golauncher
+/launcher
+
+# Local Go caches (used when the system cache is read-only)
+/.gocache/
+/.gomod/
+
+# Editor / OS noise
+*.swp
+.DS_Store
