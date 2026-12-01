@@ -71,7 +71,7 @@ func BenchmarkScanDesktopFiles(b *testing.B) {
 
 func BenchmarkScanPathBinaries(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		if n := len(scanPathBinaries()); n == 0 {
+		if n := len(scanPathBinaries(nil)); n == 0 {
 			b.Fatal("пустой список бинарей")
 		}
 	}

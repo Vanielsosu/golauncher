@@ -29,6 +29,8 @@ opens.
 - Optional keyboard-layout switch to `en_us` on start, with an option to restore
   the previous layout on exit.
 - UTF-8 input (Cyrillic included) and bracketed paste.
+- Configuration file with interface language (English, Russian, French), extra
+  binary directories, custom entries and a favorites list.
 - No daemon: the TUI is ready in under a millisecond.
 
 ## Requirements
@@ -177,7 +179,57 @@ Flags:
 | `-layout N` | layout to switch to, 1-based (default `1`, the first layout); `0` disables switching |
 | `-restore-layout` | restore the previous layout when the launcher exits |
 | `-timing` | print startup timings to stderr after exit (useful when started from a terminal) |
+| `-config PATH` | use another configuration file |
 | `-version` | print the version and exit |
+
+## Configuration
+
+The launcher reads an optional TOML file and creates a default one on the first
+run:
+
+- `$XDG_CONFIG_HOME/golauncher/config.toml` (usually `~/.config/golauncher/config.toml`),
+- or the path passed with `-config`.
+
+```toml
+# Interface language: "en", "ru" or "fr".
+language = "en"
+
+# Extra directories scanned for executables, in addition to $PATH.
+# "~" is expanded to the home directory.
+bin_dirs = ["~/apps/bin", "/opt/custom/bin"]
+
+# Entries pinned to the top of the list (marked with ★). Matched
+# case-insensitively against the application name, the binary name or a custom
+# entry name.
+favorites = ["Firefox", "kitty"]
+
+# Manually added entries: they behave like any other launcher entry.
+[[custom]]
+name = "My tool"
+command = "~/apps/mytool --some-flag"
+keywords = ["mytool", "tool"]
+```
+
+| Key | Type | Default | Meaning |
+| :-- | :-- | :-- | :-- |
+| `language` | string | `"en"` | interface language: `en`, `ru` or `fr`; unknown values fall back to English |
+| `bin_dirs` | array of strings | `[]` | extra directories for Tab completion of command names, in addition to `$PATH` |
+| `favorites` | array of strings | `[]` | entries pinned to the top; matched by application name, binary name or custom entry name |
+| `[[custom]]` | table array | `[]` | user-defined entries |
+| `[[custom]].name` | string | required | label shown in the list (falls back to the command) |
+| `[[custom]].command` | string | required | command line to run |
+| `[[custom]].keywords` | array of strings | `[]` | extra words that match this entry when searching |
+
+Notes:
+
+- The file is created with comments on the first run; delete it to get the
+  defaults back.
+- A broken configuration does not prevent the launcher from starting: it falls
+  back to the defaults and shows the parsing error in the status line.
+- `favorites` and `bin_dirs` entries support `~`; both are also accepted with
+  surrounding spaces.
+- Custom entries are searchable by name and by keywords; pressing <kbd>Enter</kbd>
+  on the highlighted entry (or typing its name) runs its command.
 
 ## Window manager integration
 
@@ -267,6 +319,8 @@ Layout of the code:
 | `main.go` | flags, wiring, timing output |
 | `model.go` | bubbletea model: filtering, ranking, Tab/Enter logic |
 | `desktop.go` | `.desktop`/`$PATH` scanning, match ranking, `man` flag parsing |
+| `config.go` | TOML configuration: defaults, loading, first-run file creation |
+| `i18n.go` | interface strings for English, Russian and French |
 | `appimage.go` | AppImage discovery and identity helpers |
 | `launcher.go` | process launching, `Exec` sanitising |
 | `layout.go` | keyboard-layout backends |

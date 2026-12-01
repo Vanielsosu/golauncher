@@ -30,6 +30,8 @@ func run() error {
 		timing = flag.Bool("timing", false,
 			"print startup timings to stderr after exit")
 		showVersion = flag.Bool("version", false, "print the version and exit")
+		configFile  = flag.String("config", "",
+			"path to the config file (default: $XDG_CONFIG_HOME/golauncher/config.toml)")
 	)
 	flag.Parse()
 
@@ -45,8 +47,11 @@ func run() error {
 		defer restore()
 	}
 
+	// Configuration: created with defaults on the first run.
+	cfg, cfgErr := loadConfig(*configFile)
+
 	// Scanning .desktop and $PATH (after optimisation ~0.5 ms instead of ~7 ms).
-	m := initialModel()
+	m := newModel(cfg, cfgErr)
 	scanned := time.Now()
 
 	p := tea.NewProgram(m, tea.WithAltScreen())

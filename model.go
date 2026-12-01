@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"sort"
 	"strings"
@@ -31,9 +32,9 @@ type binNamesMsg struct {
 
 // flagsLoadedMsg comes from the background command that reads a man page.
 type flagsLoadedMsg struct {
-	cmd   string
-	flags []string
-	err   string
+	cmd    string
+	flags  []string
+	failed bool
 }
 
 type model struct {
@@ -45,6 +46,11 @@ type model struct {
 	filter    string
 	cursor    int
 	message   string
+
+	// cfg and msg come from the configuration file.
+	cfg       config
+	msg       messages
+	favorites map[string]bool
 
 	quitAfterRun bool
 
@@ -111,22 +117,72 @@ func appendAppImages(entries []Entry) []Entry {
 	return entries
 }
 
-func initialModel() model {
-	all := appendAppImages(scanDesktopFiles())
-	return model{
+// appendCustomEntries adds user-defined entries from the configuration.
+// Keywords are appended to the precomputed lowercase name, so they are
+// searchable without showing up in the list.
+func appendCustomEntries(entries []Entry, custom []customEntry) []Entry {
+	for _, c := range custom {
+		e := Entry{Name: c.Name, Exec: c.Command}
+		e.prepare()
+		if len(c.Keywords) > 0 {
+			e.nameLower += " " + strings.ToLower(strings.Join(c.Keywords, " "))
+		}
+		entries = append(entries, e)
+	}
+	return entries
+}
+
+// favoriteSet builds the lookup used to pin entries to the top of the list.
+func favoriteSet(items []string) map[string]bool {
+	if len(items) == 0 {
+		return nil
+	}
+	set := make(map[string]bool, len(items))
+	for _, item := range items {
+		if item = strings.ToLower(strings.TrimSpace(item)); item != "" {
+			set[item] = true
+		}
+	}
+	return set
+}
+
+// newModel builds the model from the configuration. cfgErr, when non-empty, is
+// shown as a startup message: a broken config must not prevent the launcher
+// from starting.
+func newModel(cfg config, cfgErr string) model {
+	all := appendCustomEntries(appendAppImages(scanDesktopFiles()), cfg.Custom)
+	m := model{
+		cfg:       cfg,
+		msg:       messagesFor(cfg.Language),
 		all:       all,
 		filtered:  all,
 		tabIndex:  -1,
 		flagCache: make(map[string]flagResult),
 		loading:   make(map[string]bool),
+		favorites: favoriteSet(cfg.Favorites),
 	}
+	m.refilter()
+	if cfgErr != "" {
+		m.message = fmt.Sprintf(m.msg.ConfigError, cfgErr)
+	}
+	return m
 }
 
-func (m model) Init() tea.Cmd { return scanBinsCmd }
+// initialModel builds the model with the default configuration (tests).
+func initialModel() model { return newModel(defaultConfig(), "") }
 
-// scanBinsCmd collects Tab candidates: $PATH binaries and AppImage names.
-func scanBinsCmd() tea.Msg {
-	names := scanPathBinaries()
+func (m model) Init() tea.Cmd {
+	extra := append([]string(nil), m.cfg.BinDirs...)
+	return func() tea.Msg { return scanBinsCmdExtra(extra) }
+}
+
+// scanBinsCmd collects Tab candidates with the default search path.
+func scanBinsCmd() tea.Msg { return scanBinsCmdExtra(nil) }
+
+// scanBinsCmdExtra collects Tab candidates: $PATH binaries, extra directories
+// from the configuration and AppImage names.
+func scanBinsCmdExtra(extraDirs []string) tea.Msg {
+	names := scanPathBinaries(extraDirs)
 	for _, img := range scanAppImages() {
 		names = append(names, img.Name)
 	}
@@ -247,6 +303,7 @@ func (m *model) refilter() {
 	m.navigated = false
 	if m.filter == "" {
 		m.filtered = m.all
+		m.pinFavorites()
 		m.cursor = 0
 		return
 	}
@@ -276,6 +333,7 @@ func (m *model) refilter() {
 		out[i] = hits[i].entry
 	}
 	m.filtered = out
+	m.pinFavorites()
 	// The best match is always on top, so the cursor moves onto it.
 	m.cursor = 0
 }
@@ -308,7 +366,7 @@ func (m *model) cycleTab() tea.Cmd {
 
 func (m *model) cycleBin() {
 	if !m.binsReady {
-		m.message = "the binary list is still loading…"
+		m.message = m.msg.LoadingBins
 		return
 	}
 	if m.tabMode != tabBin {
@@ -360,7 +418,7 @@ func (m *model) cycleFlag() tea.Cmd {
 		m.tabCands = m.tabCands[:0]
 
 		if !manAvailable() {
-			m.message = "man/mandb not found. Try: " + head + " --help"
+			m.message = fmt.Sprintf(m.msg.ManNotFound, head)
 			return nil
 		}
 
@@ -371,7 +429,7 @@ func (m *model) cycleFlag() tea.Cmd {
 			}
 			m.buildFlagCands()
 			if len(m.tabCands) == 0 {
-				m.message = "no flags with prefix “" + m.tabPrefix + "” in the man page for " + head
+				m.message = fmt.Sprintf(m.msg.NoFlags, m.tabPrefix, head)
 				return nil
 			}
 			m.message = ""
@@ -380,11 +438,11 @@ func (m *model) cycleFlag() tea.Cmd {
 		}
 
 		if m.loading[head] {
-			m.message = "loading flags from man for " + head + "…"
+			m.message = fmt.Sprintf(m.msg.LoadingFlags, head)
 			return nil
 		}
 		m.loading[head] = true
-		m.message = "loading flags from man for " + head + "…"
+		m.message = fmt.Sprintf(m.msg.LoadingFlags, head)
 		return loadFlagsCmd(head)
 	}
 
@@ -398,11 +456,7 @@ func loadFlagsCmd(head string) tea.Cmd {
 	return func() tea.Msg {
 		flags, ok := flagsFromMan(head)
 		if !ok {
-			return flagsLoadedMsg{
-				cmd: head,
-				err: "failed to read the man page for " + head +
-					". Try: " + head + " --help",
-			}
+			return flagsLoadedMsg{cmd: head, failed: true}
 		}
 		return flagsLoadedMsg{cmd: head, flags: flags}
 	}
@@ -411,8 +465,8 @@ func loadFlagsCmd(head string) tea.Cmd {
 func (m *model) applyFlags(msg flagsLoadedMsg) {
 	m.ensureCaches()
 	delete(m.loading, msg.cmd)
-	if msg.err != "" {
-		m.flagCache[msg.cmd] = flagResult{err: msg.err}
+	if msg.failed {
+		m.flagCache[msg.cmd] = flagResult{err: fmt.Sprintf(m.msg.ManFailed, msg.cmd, msg.cmd)}
 	} else {
 		m.flagCache[msg.cmd] = flagResult{flags: msg.flags}
 	}
@@ -421,8 +475,8 @@ func (m *model) applyFlags(msg flagsLoadedMsg) {
 	if m.tabMode != tabFlag || m.tabCmd != msg.cmd {
 		return
 	}
-	if msg.err != "" {
-		m.message = msg.err
+	if msg.failed {
+		m.message = fmt.Sprintf(m.msg.ManFailed, msg.cmd, msg.cmd)
 		m.tabCands = m.tabCands[:0]
 		m.tabIndex = -1
 		return
@@ -430,7 +484,7 @@ func (m *model) applyFlags(msg flagsLoadedMsg) {
 
 	m.buildFlagCands()
 	if len(m.tabCands) == 0 {
-		m.message = "no flags with prefix “" + m.tabPrefix + "” in the man page for " + msg.cmd
+		m.message = fmt.Sprintf(m.msg.NoFlags, m.tabPrefix, msg.cmd)
 		return
 	}
 	m.message = ""
@@ -493,6 +547,15 @@ func bareBinName(line string, e *Entry) bool {
 	return strings.EqualFold(line, binNameOf(e.Exec))
 }
 
+// matchesEntry reports that the query names the entry itself: the program name
+// or the entry name (custom entries are launched by their name too).
+func matchesEntry(line string, e *Entry) bool {
+	if strings.EqualFold(line, e.Name) {
+		return true
+	}
+	return bareBinName(line, e)
+}
+
 // target decides what Enter should launch.
 //
 // If the line is only the program name matching the binary name of the selected
@@ -517,7 +580,7 @@ func (m *model) target() (string, bool) {
 		return line, true
 	}
 
-	if sel != nil && (line == "" || bareBinName(line, sel)) {
+	if sel != nil && (line == "" || matchesEntry(line, sel)) {
 		if cmd := cleanExec(sel.Exec); cmd != "" {
 			return cmd, true
 		}
@@ -546,16 +609,15 @@ func (m *model) run() {
 				m.filter = cleanExec(e.Exec)
 				m.refilter()
 				m.resetTab()
-				m.message = "not found in $PATH; substituted the closest match: " + e.Name +
-					" (" + cleanExec(e.Exec) + "). Press Enter to run."
+				m.message = fmt.Sprintf(m.msg.NotFoundClose, e.Name, cleanExec(e.Exec))
 				return
 			}
 		}
-		m.message = "not found in $PATH: " + line
+		m.message = fmt.Sprintf(m.msg.NotFound, line)
 		return
 	}
 
-	m.message = "error: " + err.Error()
+	m.message = fmt.Sprintf(m.msg.Error, err.Error())
 }
 
 var (
@@ -566,9 +628,9 @@ var (
 
 func (m model) View() string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render("Application launcher"))
+	b.WriteString(titleStyle.Render(m.msg.Title))
 	b.WriteString("\n\n")
-	b.WriteString("Search: " + m.filter + "█\n\n")
+	b.WriteString(m.msg.Search + m.filter + "█\n\n")
 
 	const window = 15
 	start := 0
@@ -585,6 +647,9 @@ func (m model) View() string {
 	for i := start; i < end; i++ {
 		e := m.filtered[i]
 		line := e.Name
+		if m.isFavorite(e) {
+			line = "★ " + line
+		}
 		if i == m.cursor {
 			line = cursorStyle.Render("▶ " + line)
 		} else {
@@ -593,13 +658,40 @@ func (m model) View() string {
 		b.WriteString(line + "\n")
 	}
 	if len(m.filtered) == 0 && m.filter != "" {
-		b.WriteString(hintStyle.Render("  nothing found") + "\n")
+		b.WriteString(hintStyle.Render(m.msg.NothingFound) + "\n")
 	}
 
 	b.WriteString("\n")
-	b.WriteString(hintStyle.Render("↑/↓ select · PgUp/PgDn · Home/End · Tab: binary/flag (man) · Enter run · Esc quit"))
+	b.WriteString(hintStyle.Render(m.msg.Hint))
 	if m.message != "" {
 		b.WriteString("\n\n" + m.message)
 	}
 	return b.String()
+}
+
+// isFavorite reports whether an entry is pinned to the top of the list, matching
+// the application name, the binary name or a custom entry name.
+func (m *model) isFavorite(e Entry) bool {
+	if len(m.favorites) == 0 {
+		return false
+	}
+	return m.favorites[e.lowerName()] || m.favorites[e.lowerBin()]
+}
+
+// pinFavorites moves favorite entries to the front, keeping the relative order
+// of the rest.
+func (m *model) pinFavorites() {
+	if len(m.favorites) == 0 || len(m.filtered) < 2 {
+		return
+	}
+	fav := make([]Entry, 0, len(m.filtered))
+	rest := make([]Entry, 0, len(m.filtered))
+	for _, e := range m.filtered {
+		if m.isFavorite(e) {
+			fav = append(fav, e)
+		} else {
+			rest = append(rest, e)
+		}
+	}
+	m.filtered = append(fav, rest...)
 }

@@ -86,7 +86,7 @@ Exec=flatpak run --branch=stable --command=testapp --file-forwarding org.test.Ap
 
 func TestPathBinDirs(t *testing.T) {
 	t.Setenv("PATH", "/usr/local/bin:/opt/x/bin::rel/path:/usr/bin")
-	dirs := pathBinDirs()
+	dirs := pathBinDirs(nil)
 	for _, w := range []string{"/usr/local/bin", "/opt/x/bin", "/usr/bin"} {
 		if !containsString(dirs, w) {
 			t.Errorf("нет каталога %q в %v", w, dirs)

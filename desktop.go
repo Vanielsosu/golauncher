@@ -258,9 +258,10 @@ func parseDesktopFile(path string) (Entry, bool) {
 }
 
 // pathBinDirs returns the $PATH directories in search order (plus the standard
-// ones if they are missing). This is how Flatpak applications from
-// /var/lib/flatpak/exports/bin and the user's ~/.local/bin reach Tab.
-func pathBinDirs() []string {
+// ones if they are missing and the extra directories from the configuration).
+// This is how Flatpak applications from /var/lib/flatpak/exports/bin, the
+// user's ~/.local/bin and custom directories reach Tab.
+func pathBinDirs(extra []string) []string {
 	var dirs []string
 	seen := make(map[string]struct{}, 16)
 	add := func(dir string) {
@@ -277,6 +278,9 @@ func pathBinDirs() []string {
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		add(dir)
 	}
+	for _, dir := range extra {
+		add(expandHome(strings.TrimSpace(dir)))
+	}
 	add("/usr/local/bin")
 	add("/usr/bin")
 	return dirs
@@ -288,8 +292,8 @@ func pathBinDirs() []string {
 // turned "python3.11" into a non-existent "python3".
 // Now: ReadDir (the file type comes from the dirent, no stat per file), real
 // names and deduplication after sorting instead of a map.
-func scanPathBinaries() []string {
-	dirs := pathBinDirs()
+func scanPathBinaries(extra []string) []string {
+	dirs := pathBinDirs(extra)
 	out := make([]string, 0, 4096)
 	for _, dir := range dirs {
 		f, err := os.Open(dir)
