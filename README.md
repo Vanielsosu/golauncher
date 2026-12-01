@@ -1,5 +1,7 @@
 # golauncher
 
+Vibecoded with Deepseek API, use on your own risk.
+
 A small terminal application launcher for X11 and Wayland, written in Go with
 [bubbletea](https://github.com/charmbracelet/bubbletea) and
 [lipgloss](https://github.com/charmbracelet/lipgloss).
