@@ -12,7 +12,7 @@ import (
 // $XDG_CONFIG_HOME/golauncher/config.toml (usually ~/.config/golauncher/config.toml).
 // The file is created with default content on the first run.
 type config struct {
-	// Language selects the interface language: "en", "ru" or "fr".
+	// Language selects the interface language; see i18n.go for the list.
 	Language string `toml:"language"`
 	// BinDirs lists extra directories scanned for executables, in addition to $PATH.
 	BinDirs []string `toml:"bin_dirs"`
@@ -35,7 +35,7 @@ const defaultConfigTOML = `# golauncher configuration.
 # Location: $XDG_CONFIG_HOME/golauncher/config.toml
 #           (usually ~/.config/golauncher/config.toml)
 
-# Interface language: "en", "ru" or "fr".
+# Interface language: en, ru, fr, es, de, it, pt, zh, ja, ko.
 language = "en"
 
 # Extra directories scanned for executables, in addition to $PATH.

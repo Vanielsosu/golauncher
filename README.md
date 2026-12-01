@@ -29,8 +29,9 @@ opens.
 - Optional keyboard-layout switch to `en_us` on start, with an option to restore
   the previous layout on exit.
 - UTF-8 input (Cyrillic included) and bracketed paste.
-- Configuration file with interface language (English, Russian, French), extra
-  binary directories, custom entries and a favorites list.
+- Configuration file with interface language (English, Russian, French, Spanish,
+  German, Italian, Portuguese, Chinese, Japanese, Korean), extra binary
+  directories, custom entries and a favorites list.
 - No daemon: the TUI is ready in under a millisecond.
 
 ## Requirements
@@ -191,7 +192,7 @@ run:
 - or the path passed with `-config`.
 
 ```toml
-# Interface language: "en", "ru" or "fr".
+# Interface language: en, ru, fr, es, de, it, pt, zh, ja, ko.
 language = "en"
 
 # Extra directories scanned for executables, in addition to $PATH.
@@ -212,7 +213,7 @@ keywords = ["mytool", "tool"]
 
 | Key | Type | Default | Meaning |
 | :-- | :-- | :-- | :-- |
-| `language` | string | `"en"` | interface language: `en`, `ru` or `fr`; unknown values fall back to English |
+| `language` | string | `"en"` | interface language: `en`, `ru`, `fr`, `es`, `de`, `it`, `pt`, `zh`, `ja`, `ko`; locale variants like `pt-BR` or `zh_CN` are accepted, unknown values fall back to English |
 | `bin_dirs` | array of strings | `[]` | extra directories for Tab completion of command names, in addition to `$PATH` |
 | `favorites` | array of strings | `[]` | entries pinned to the top; matched by application name, binary name or custom entry name |
 | `[[custom]]` | table array | `[]` | user-defined entries |

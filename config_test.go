@@ -197,11 +197,20 @@ func TestFavoriteMatchesBinaryName(t *testing.T) {
 
 func TestLanguageSelection(t *testing.T) {
 	cases := map[string]string{
-		"":   "Application launcher",
-		"en": "Application launcher",
-		"ru": "Лаунчер приложений",
-		"fr": "Lanceur d'applications",
-		"de": "Application launcher",
+		"":        "Application launcher",
+		"en":      "Application launcher",
+		"ru":      "Лаунчер приложений",
+		"fr":      "Lanceur d'applications",
+		"es":      "Lanzador de aplicaciones",
+		"de":      "Anwendungsstarter",
+		"it":      "Avvio applicazioni",
+		"pt":      "Iniciador de aplicativos",
+		"zh":      "应用启动器",
+		"ja":      "アプリケーションランチャー",
+		"ko":      "애플리케이션 런처",
+		"pt-BR":   "Iniciador de aplicativos",
+		"zh_CN":   "应用启动器",
+		"unknown": "Application launcher",
 	}
 	for code, want := range cases {
 		cfg := defaultConfig()
@@ -262,4 +271,58 @@ func names(m model) []string {
 		out = append(out, e.Name)
 	}
 	return out
+}
+
+// TestAllTranslationsComplete guards against a language added with missing
+// strings: every field has to be non-empty.
+func TestAllTranslationsComplete(t *testing.T) {
+	if len(translations) < 10 {
+		t.Fatalf("expected at least 10 languages, got %d", len(translations))
+	}
+	for code, msg := range translations {
+		for name, value := range map[string]string{
+			"Title":         msg.Title,
+			"Search":        msg.Search,
+			"Hint":          msg.Hint,
+			"NothingFound":  msg.NothingFound,
+			"LoadingBins":   msg.LoadingBins,
+			"ManNotFound":   msg.ManNotFound,
+			"NoFlags":       msg.NoFlags,
+			"LoadingFlags":  msg.LoadingFlags,
+			"ManFailed":     msg.ManFailed,
+			"NotFoundClose": msg.NotFoundClose,
+			"NotFound":      msg.NotFound,
+			"Error":         msg.Error,
+			"ConfigError":   msg.ConfigError,
+		} {
+			if value == "" {
+				t.Errorf("%s: %s is empty", code, name)
+			}
+		}
+	}
+}
+
+// TestLanguageFormatVerbs keeps the argument order consistent across languages.
+func TestLanguageFormatVerbs(t *testing.T) {
+	cases := []struct {
+		name  string
+		value func(messages) string
+		verbs int
+	}{
+		{"ManNotFound", func(m messages) string { return m.ManNotFound }, 1},
+		{"NoFlags", func(m messages) string { return m.NoFlags }, 2},
+		{"LoadingFlags", func(m messages) string { return m.LoadingFlags }, 1},
+		{"ManFailed", func(m messages) string { return m.ManFailed }, 2},
+		{"NotFoundClose", func(m messages) string { return m.NotFoundClose }, 2},
+		{"NotFound", func(m messages) string { return m.NotFound }, 1},
+		{"Error", func(m messages) string { return m.Error }, 1},
+		{"ConfigError", func(m messages) string { return m.ConfigError }, 1},
+	}
+	for code, msg := range translations {
+		for _, c := range cases {
+			if n := strings.Count(c.value(msg), "%s"); n != c.verbs {
+				t.Errorf("%s.%s: %d verbs, want %d", code, c.name, n, c.verbs)
+			}
+		}
+	}
 }
